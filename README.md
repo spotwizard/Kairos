@@ -74,8 +74,8 @@ AfterRAW 各層選單都以 ESC 返回上一層：RAW／PSD 檔案清單 → 操
 | 記憶卡來源 | `/Volumes/Untitled/DCIM` |
 | 原圖封存 | `/Users/robbie/Pictures/原圖/YYYYMMDD` |
 | Transfer 來源 | `/Users/robbie/Pictures/Transfer` |
-| 攝影案件 | `/Users/robbie/Library/CloudStorage/GoogleDrive-robbie1985216@gmail.com/我的雲端硬碟` |
-| IG PSD template | `/Users/robbie/Library/CloudStorage/GoogleDrive-robbie1985216@gmail.com/我的雲端硬碟/__IG 底版.psd` |
+| 攝影案件 | `/Users/robbie/Library/CloudStorage/GoogleDrive-robbie1985216@gmail.com/我的雲端硬碟/__攝影` |
+| IG PSD template | `/Users/robbie/Library/CloudStorage/GoogleDrive-robbie1985216@gmail.com/我的雲端硬碟/__攝影/__IG 底版.psd` |
 
 ## AfterRAW
 
