@@ -27,7 +27,7 @@ test_syntax() {
         "$ROOT/afterraw.sh" \
         "$ROOT/multi_select.sh" \
         "$ROOT/search_select.sh" \
-        "$ROOT/dropbox_offline.sh" \
+        "$ROOT/cloud_offline.sh" \
         "$ROOT/keep_awake.sh" \
         "$ROOT/ascii_input.sh" \
         "$ROOT/tests/run.sh" || fail "Shell 語法檢查未通過"
@@ -40,7 +40,7 @@ test_syntax() {
         "$ROOT/afterraw.sh" \
         "$ROOT/multi_select.sh" \
         "$ROOT/search_select.sh" \
-        "$ROOT/dropbox_offline.sh" \
+        "$ROOT/cloud_offline.sh" \
         "$ROOT/keep_awake.sh" \
         "$ROOT/ascii_input.sh"; then
         fail "變數後面緊接非 ASCII 字元時必須加大括號"
@@ -853,7 +853,7 @@ test_afterraw_output_modes_cleanup() {
     mkdir -p "$dir/bin" "$base"
     sed -e "s|^BASE_DIR=.*|BASE_DIR=\"$base\"|" -e 's/^select_photoshop_app || exit 1$/:/' \
         "$ROOT/afterraw.sh" > "$dir/afterraw.sh"
-    cp "$ROOT/dropbox_offline.sh" "$dir/dropbox_offline.sh"
+    cp "$ROOT/cloud_offline.sh" "$dir/cloud_offline.sh"
     grep -q "^BASE_DIR=\"$base\"$" "$dir/afterraw.sh" || fail "測試用 afterraw.sh 未改寫基礎路徑"
     ! grep -q '^select_photoshop_app || exit 1$' "$dir/afterraw.sh" || fail "測試用 afterraw.sh 未略過 Photoshop 檢查"
     printf '#!/bin/bash\nexit 0\n' > "$dir/bin/exiftool"
@@ -1099,7 +1099,7 @@ sys.exit(1 if failed else 0)
 PY
 }
 
-test_dropbox_offline() {
+test_cloud_offline() {
     local dir="$TEST_ROOT/offline"
     local mock_bin="$dir/bin"
     local output
@@ -1168,7 +1168,7 @@ MOCK
             KAIROS_PGREP_BIN="$mock_bin/pgrep" KAIROS_OSASCRIPT_BIN="$mock_bin/osascript" KAIROS_KILLALL_BIN="$mock_bin/killall" \
             KAIROS_STAT_BIN="$mock_bin/stat" KAIROS_XATTR_BIN="$mock_bin/xattr" KAIROS_OPEN_BIN="$mock_bin/open" \
             PATH="$mock_bin:$PATH" /bin/bash -c 'source "$1"; shift; make_available_offline "$@"' _ \
-            "$ROOT/dropbox_offline.sh" "$@" 2>&1
+            "$ROOT/cloud_offline.sh" "$@" 2>&1
     }
 
     : > "$dir/本機.ARW"
@@ -1207,6 +1207,10 @@ MOCK
     : > "$dir/稀疏.ARW.sparse"
     output=$(run_offline "$dir/線上.ARW" "$dir/稀疏.ARW") || fail "dataless 或區塊數為 0 的檔案下載失敗：$output"
     [[ "$output" = *"已下載 2 個檔案"* ]] || fail "未下載 dataless 與區塊數為 0 的檔案：$output"
+    [[ "$output" = *"從雲端硬碟下載"* ]] || fail "訊息應為雲端硬碟而非 Dropbox：$output"
+    [[ "$output" != *"請 Dropbox"* ]] || fail "只有 Google Drive 檔案時不應提到 Dropbox：$output"
+    [ ! -e "$dir/killall.log" ] || fail "只有 Google Drive 檔案時不應處理 Dropbox 的對話框"
+    [ ! -e "$dir/dismiss.log" ] || fail "只有 Google Drive 檔案時不應尋找 Dropbox 的對話框"
     [ ! -e "$dir/線上.ARW.dataless" ] || fail "讀取後檔案仍標示為 dataless"
 
     # Dropbox 沒有完成下載：逾時後回報失敗，並提示 Finder 的做法
@@ -1215,7 +1219,7 @@ MOCK
         fail "下載未完成時應回傳失敗：$output"
     fi
     [[ "$output" = *"尚未下載完成：佔位.ARW"* ]] || fail "未回報下載未完成的檔案：$output"
-    [[ "$output" = *"設為可離線使用"* ]] || fail "未提示在 Finder 設為可離線使用：$output"
+    [[ "$output" = *"離線可用"* ]] || fail "未提示在 Finder 設為離線可用：$output"
     rm -f "$dir/佔位.ARW.placeholder"
 
     # 單純 0 位元組（不是佔位檔）沒有內容；旁邊的 .xmp 不檢查
@@ -1421,7 +1425,7 @@ test_syntax
 test_keep_awake
 test_multi_select
 test_search_select
-test_dropbox_offline
+test_cloud_offline
 test_afterraw_redo_arguments
 test_afterraw_file_arguments
 test_afterraw_split_existing_psd

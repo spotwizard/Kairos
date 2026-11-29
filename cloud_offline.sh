@@ -1,9 +1,11 @@
 #!/bin/bash
 
-# Dropbox 設為「僅供線上存取」的檔案，在本機只是佔位檔：大小為 0（或沒有實際內容），
-# 並帶有 com.dropbox.placeholder 屬性；Photoshop 讀不到內容，會出現「無法辨識此類型的檔案」。
-# 佔位檔的預設開啟程式是 Dropbox.app，對它執行 `open -a Dropbox` 會讓 Dropbox 下載檔案。
-# make_available_offline 會找出這類檔案、請 Dropbox 下載，並等到下載完成。
+# 雲端硬碟（Google Drive、Dropbox）設為「僅供線上存取」的檔案，在本機只是佔位檔，沒有實際內容；
+# Photoshop 讀不到內容，會出現「無法辨識此類型的檔案」。
+# - Google Drive（串流模式，macOS File Provider）：檔案旗標含 dataless，讀取檔案內容即由 Google Drive 下載。
+# - Dropbox：大小為 0 並帶有 com.dropbox.placeholder 屬性，預設開啟程式是 Dropbox.app，
+#   對它執行 `open -a Dropbox` 會讓 Dropbox 下載檔案。
+# make_available_offline 會找出這類檔案、請雲端硬碟下載，並等到下載完成。
 # 本檔由 afterraw.sh 以 source 載入。
 
 # 固定用 macOS 內建的 stat、xattr；PATH 前面若有別的版本（例如 conda 裝的 GNU 版），參數意義不同，會判斷錯誤
@@ -93,13 +95,15 @@ collect_empty_files() {
     done
 }
 
-# 請 Dropbox 下載一個檔案：佔位檔交給 Dropbox.app 開啟（-g 不把它帶到前景），
-# 其餘（例如 dataless）讀取一次內容觸發下載
+# 請雲端硬碟下載一個檔案：Dropbox 佔位檔交給 Dropbox.app 開啟（-g 不把它帶到前景）；
+# 其餘（Google Drive 的 dataless 檔案）在背景讀取內容觸發下載，多個檔案才能同時下載，
+# 等待迴圈也才能顯示進度、在逾時時中止
 request_download() {
     if file_is_placeholder "$1"; then
+        OFFLINE_DROPBOX_REQUESTED=true
         "$OFFLINE_OPEN_BIN" -g -a Dropbox "$1" > /dev/null 2>&1
     else
-        cat -- "$1" > /dev/null 2>&1
+        (cat -- "$1" > /dev/null 2>&1 &)
     fi
 }
 
@@ -227,9 +231,10 @@ make_available_offline() {
     requested="${#PENDING_FILES[@]}"
 
     if [ "$requested" -gt 0 ]; then
-        echo "有 ${requested} 個檔案僅供線上存取，正在請 Dropbox 下載到本機（最多等待 ${OFFLINE_DOWNLOAD_SECONDS} 秒）..."
+        echo "有 ${requested} 個檔案僅供線上存取，正在從雲端硬碟下載到本機（最多等待 ${OFFLINE_DOWNLOAD_SECONDS} 秒）..."
         snapshot_running_apps
         OFFLINE_DIALOGS_CLOSED=0
+        OFFLINE_DROPBOX_REQUESTED=false
         for file in "${PENDING_FILES[@]}"; do
             echo "下載：$(basename "$file")"
             request_download "$file"
@@ -242,23 +247,26 @@ make_available_offline() {
             fi
             sleep 1
             waited=$((waited + 1))
-            # 下載期間先下載完的 .xmp、.acr 已經跳出對話框，每 5 秒關一次，避免一直疊上去
-            if [ $((waited % 5)) -eq 0 ]; then
+            # Dropbox 下載期間先下載完的 .xmp、.acr 已經跳出對話框，每 5 秒關一次，避免一直疊上去
+            if [ "$OFFLINE_DROPBOX_REQUESTED" = true ] && [ $((waited % 5)) -eq 0 ]; then
                 dismiss_and_count_dialogs
             fi
             if [ $((waited % 10)) -eq 0 ]; then
-                echo "  等待 Dropbox 下載中，尚有 ${#PENDING_FILES[@]} 個檔案..."
+                echo "  等待雲端硬碟下載中，尚有 ${#PENDING_FILES[@]} 個檔案..."
             fi
         done
 
-        cleanup_download_side_effects
+        # 對話框與預覽程式是 Dropbox 下載後的副作用，只用 Google Drive 時不需處理
+        if [ "$OFFLINE_DROPBOX_REQUESTED" = true ]; then
+            cleanup_download_side_effects
+        fi
 
         if [ "${#PENDING_FILES[@]}" -gt 0 ]; then
             for file in "${PENDING_FILES[@]}"; do
                 echo "✗ 尚未下載完成：$(basename "$file")"
             done
-            echo "Dropbox 仍在下載或沒有回應。請開啟 Dropbox 確認同步狀態，"
-            echo "或在 Finder 對該專案資料夾按右鍵選「設為可離線使用」，完成後重試"
+            echo "雲端硬碟仍在下載或沒有回應。請開啟 Google Drive（或 Dropbox）確認同步狀態，"
+            echo "或在 Finder 對該專案資料夾按右鍵選「離線存取」→「離線可用」（Dropbox 為「設為可離線使用」），完成後重試"
             return 1
         fi
     fi
@@ -270,14 +278,14 @@ make_available_offline() {
             echo "✗ 檔案大小為 0 位元組（沒有內容）：$(basename "$file")"
         done
         echo "共 ${#EMPTY_FILES[@]} 個檔案沒有內容，Photoshop 無法開啟。"
-        echo "請從原圖封存或 Dropbox 網頁版的歷史版本還原"
+        echo "請從原圖封存或雲端硬碟網頁版的版本記錄還原"
         return 1
     fi
 
     if [ "$requested" -gt 0 ]; then
         echo "✓ 已下載 ${requested} 個檔案到本機"
     else
-        echo "✓ 檔案皆已在本機，不需從 Dropbox 下載"
+        echo "✓ 檔案皆已在本機，不需從雲端硬碟下載"
     fi
     return 0
 }

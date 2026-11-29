@@ -141,8 +141,8 @@ fi
 SCRIPT_DIR=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 BASE_DIR="/Users/robbie/Library/CloudStorage/GoogleDrive-robbie1985216@gmail.com/我的雲端硬碟/__攝影"
 CURRENT_EDIT_FILE="$SCRIPT_DIR/.current_photo_edit_dir"
-# shellcheck source=dropbox_offline.sh
-source "$SCRIPT_DIR/dropbox_offline.sh"
+# shellcheck source=cloud_offline.sh
+source "$SCRIPT_DIR/cloud_offline.sh"
 
 if [ "$DO_LOAD_RAW" = true ] && [ -d "$FOLDER_NAME" ]; then
     TARGET_DIR=$(cd "$FOLDER_NAME" && pwd)
