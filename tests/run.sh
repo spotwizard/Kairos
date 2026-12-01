@@ -980,6 +980,18 @@ build_output_js "/tmp/a.psd" "$RAW_FILE_FOR_TEST" "/tmp/fb.jpg" "/tmp/ig.jpg"'
         node --check "$TEST_ROOT/add_ig_mute_guide_check.js" || fail "add_ig_mute_guide.jsx 語法錯誤"
     fi
 
+    # 以 Photoshop 物件模擬器實際執行產生的 JavaScript：圓形座標、圖層順序、PSD／FB／IG 各自看到的狀態
+    # （模擬器只驗證邏輯與順序，不能取代 Photoshop 實機驗證）
+    if command -v node > /dev/null 2>&1; then
+        build_js true true "/tmp/a.ARW" > "$TEST_ROOT/sim_create.js"
+        build_js true true "" > "$TEST_ROOT/sim_existing.js"
+        build_js false true "" > "$TEST_ROOT/sim_noso.js"
+        for name in create existing noso; do
+            node "$ROOT/tests/photoshop_sim.js" "$TEST_ROOT/sim_${name}.js" "$name" > "$TEST_ROOT/sim_${name}.out" 2>&1 \
+                || fail "Photoshop 模擬（${name}）未通過：$(grep -m1 -E 'Error|錯誤|不' "$TEST_ROOT/sim_${name}.out")"
+        done
+    fi
+
     # afterraw.sh 與補救指令碼的位置數值必須一致，否則新舊 PSD 的參考圓形會對不上
     for name in "igMuteBaseWidth:BASE_WIDTH" "igMuteDiameter:DIAMETER" "igMuteRightMargin:RIGHT_MARGIN" "igMuteBottomMargin:BOTTOM_MARGIN"; do
         base_const=$(sed -n "s/^var ${name%%:*} = \\([0-9]*\\);\$/\\1/p" "$ROOT/afterraw.sh")
