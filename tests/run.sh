@@ -920,6 +920,8 @@ test_afterraw_no_export_layers() {
     local line_save_psd
     local line_hide_so
     local line_center
+    local line_remove
+    local line_no_so
     local base_const
     local jsx_const
     local name
@@ -988,6 +990,12 @@ build_output_js "/tmp/a.psd" "$RAW_FILE_FOR_TEST" "/tmp/fb.jpg" "/tmp/ig.jpg"'
     grep -q "var LAYER_NAME = PREFIX + ' IG靜音圖示';" "$ROOT/tools/add_ig_mute_guide.jsx" \
         && grep -q "var PREFIX = '\[不輸出\]';" "$ROOT/tools/add_ig_mute_guide.jsx" \
         || fail "add_ig_mute_guide.jsx 的圖層名稱必須以「[不輸出]」開頭"
+
+    # 刪除外層舊圖層與有沒有智慧型物件無關：清除必須在「找不到智慧型物件就結束」之前執行
+    line_remove=$(grep -n -F 'doc.artLayers[i].remove();' "$ROOT/tools/add_ig_mute_guide.jsx" | head -1 | cut -d: -f1)
+    line_no_so=$(grep -n -F 'if (soLayer == null) {' "$ROOT/tools/add_ig_mute_guide.jsx" | head -1 | cut -d: -f1)
+    [ -n "$line_remove" ] && [ -n "$line_no_so" ] && [ "$line_remove" -lt "$line_no_so" ] \
+        || fail "add_ig_mute_guide.jsx 必須在檢查智慧型物件之前，先刪除外層舊圖層"
 }
 
 test_afterraw_denoise_target() {

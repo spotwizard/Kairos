@@ -4,7 +4,8 @@
 // 圖層放在智慧型物件「內」（上字是在智慧型物件裡做的），名稱以「[不輸出]」開頭：
 // afterraw.sh 輸出 IG、FB 前會自動隱藏，所以只在 Photoshop 內看得到，不會進入成品。
 // 用法：Photoshop 開啟要補的 PSD → 執行此指令碼 → 確認位置後存檔（Cmd+S）。
-// 重複執行會先刪除舊的同名圖層再重建，所以也可用來更新位置；也會順手刪除舊版放在智慧型物件外的同名圖層。
+// 重複執行會先刪除舊的同名圖層再重建，所以也可用來更新位置。
+// 舊版放在智慧型物件外的同名圖層一律刪除，與這個 PSD 有沒有智慧型物件無關（例如 IG 底版沒有智慧型物件，只會刪除、不會加入）。
 //
 // 量測依據：IG 手機畫面截圖（整張畫布含奶油色邊框佔滿畫面寬度）。畫布寬 4160px、4:5（4160×5200）時，
 // 靜音圓形直徑約 270px，圓心距畫布右緣、下緣各約 287px（誤差約 ±5px）。
@@ -29,6 +30,15 @@
 
     var doc = app.activeDocument;
 
+    // 一律先刪除舊版放在智慧型物件外的同名圖層（不論這個 PSD 有沒有智慧型物件，例如 IG 底版）
+    var removedCount = 0;
+    for (var i = doc.artLayers.length - 1; i >= 0; i--) {
+        if (doc.artLayers[i].name == LAYER_NAME) {
+            doc.artLayers[i].remove();
+            removedCount++;
+        }
+    }
+
     // 找最上層第一個智慧型物件圖層（放入的 RAW）
     var soLayer = null;
     for (var k = 0; k < doc.layers.length; k++) {
@@ -38,7 +48,9 @@
         }
     }
     if (soLayer == null) {
-        alert('這個 PSD 找不到智慧型物件圖層，無法加入。請先開啟已經放入 RAW 的 PSD。');
+        // 沒有智慧型物件就不加入新的參考圖層（新建 PSD 時會自動加入），但上面的清除照常完成
+        alert((removedCount > 0 ? '已刪除智慧型物件外的舊圖層「' + LAYER_NAME + '」，請存檔。\n' : '這個 PSD 沒有需要刪除的舊圖層。\n')
+            + '這個 PSD 沒有智慧型物件，所以沒有加入新的參考圖層。');
         return;
     }
 
@@ -46,13 +58,6 @@
     app.preferences.rulerUnits = Units.PIXELS;
 
     try {
-        // 刪除舊版放在智慧型物件外的同名圖層
-        for (var i = doc.artLayers.length - 1; i >= 0; i--) {
-            if (doc.artLayers[i].name == LAYER_NAME) {
-                doc.artLayers[i].remove();
-            }
-        }
-
         // 先在整張畫布的座標算出圓形，再換算成智慧型物件內容的座標（智慧型物件在畫布上的範圍 = soLayer.bounds）
         var scale = doc.width.as('px') / BASE_WIDTH;
         var centerX = doc.width.as('px') - RIGHT_MARGIN * scale;
