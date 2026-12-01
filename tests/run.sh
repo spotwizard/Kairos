@@ -909,14 +909,20 @@ test_afterraw_output_modes_cleanup() {
     [[ "$output" = *"沒有找到 .ARW 或 .RAW 檔案"* ]] || fail "RAW 目錄沒有 RAW 時未說明：$output"
 }
 
-# IG 輸出：「[不輸出]」圖層（例如 IG 靜音圖示位置參考）輸出前隱藏，且建立 PSD 時留在最上層
+# 「[不輸出]」圖層（IG 靜音圖示位置參考）放在智慧型物件內容裡；輸出 IG、FB 前都要隱藏，PSD 內維持顯示
 test_afterraw_no_export_layers() {
     local functions
     local js
     local line_hide
     local line_save_ig
-    local line_move
+    local line_save_fb
+    local line_add
     local line_save_psd
+    local line_hide_so
+    local line_center
+    local base_const
+    local jsx_const
+    local name
 
     # build_output_js 內的 JavaScript 有行首的 }，所以以下一段的註解當結尾，不能用 /^}/
     functions=$(sed -n '/^js_quote() {/,/^}/p;/^build_output_js() {/,/^# 依 JOB_PSD_FILES/p' "$ROOT/afterraw.sh")
@@ -926,39 +932,61 @@ test_afterraw_no_export_layers() {
         DO_FB="$1" DO_IG="$2" RAW_FILE_FOR_TEST="$3" /bin/bash -c "$functions"'
 build_output_js "/tmp/a.psd" "$RAW_FILE_FOR_TEST" "/tmp/fb.jpg" "/tmp/ig.jpg"'
     }
+    line_of() {
+        printf '%s\n' "$2" | sed 's/^[[:space:]]*//' | grep -n -F -x -- "$1" | head -1 | cut -d: -f1
+    }
 
-    # 只輸出 IG、沿用現有 PSD：隱藏發生在存成 JPG 之前，且不存回 PSD
+    # 只輸出 IG、沿用現有 PSD：先隱藏智慧型物件內的圖層並存回，再隱藏外層，最後才存成 JPG；不存回 PSD
     js=$(build_js false true "")
-    line_hide=$(printf '%s\n' "$js" | grep -n '^hideNoExportLayers(doc);$' | cut -d: -f1)
-    line_save_ig=$(printf '%s\n' "$js" | grep -n '^saveJpgOverwrite(doc, igOutput);$' | cut -d: -f1)
-    [ -n "$line_hide" ] || fail "輸出 IG 前未隱藏「[不輸出]」圖層"
+    line_hide_so=$(line_of 'hideNoExportLayers(igSmartDoc);' "$js")
+    line_hide=$(line_of 'hideNoExportLayers(doc);' "$js")
+    line_save_ig=$(line_of 'saveJpgOverwrite(doc, igOutput);' "$js")
+    [ -n "$line_hide_so" ] || fail "輸出 IG 前未隱藏智慧型物件內的「[不輸出]」圖層"
+    [ -n "$line_hide" ] || fail "輸出 IG 前未隱藏外層的「[不輸出]」圖層"
     [ -n "$line_save_ig" ] || fail "找不到 IG 存檔指令"
+    [ "$line_hide_so" -lt "$line_save_ig" ] || fail "智慧型物件內的「[不輸出]」圖層必須在 IG 存成 JPG 之前隱藏"
     [ "$line_hide" -lt "$line_save_ig" ] || fail "「[不輸出]」圖層必須在 IG 存成 JPG 之前隱藏"
     [[ "$js" == *"var noExportPrefix = '[不輸出]';"* ]] || fail "找不到「[不輸出]」圖層前綴"
-    [[ "$js" != *"doc.save();"* ]] || fail "只從現有 PSD 輸出時不應存回 PSD"
+    [ -z "$(line_of 'doc.save();' "$js")" ] || fail "只從現有 PSD 輸出時不應存回 PSD"
+    [ -z "$(line_of 'addIgMuteGuide(doc, smartLayer);' "$js")" ] || fail "沒有 RAW 時不應重新加入參考圖層"
     [[ "$js" == *"doc.close(SaveOptions.DONOTSAVECHANGES);"* ]] || fail "輸出後不應存回 PSD（隱藏不能影響 PSD）"
 
-    # 只輸出 FB：FB 是智慧型物件內容，不需要隱藏
+    # 只輸出 FB：FB 是智慧型物件內容，在內容文件裡隱藏後才存成 JPG
     js=$(build_js true false "")
-    [ -z "$(printf '%s\n' "$js" | grep '^hideNoExportLayers(doc);$')" ] || fail "輸出 FB 時不需要隱藏圖層"
+    line_hide=$(line_of 'hideNoExportLayers(fbDoc);' "$js")
+    line_save_fb=$(line_of 'saveJpgOverwrite(fbDoc, fbOutput);' "$js")
+    [ -n "$line_hide" ] && [ -n "$line_save_fb" ] || fail "輸出 FB 前未隱藏「[不輸出]」圖層"
+    [ "$line_hide" -lt "$line_save_fb" ] || fail "「[不輸出]」圖層必須在 FB 存成 JPG 之前隱藏"
+    [ -z "$(line_of 'hideNoExportLayers(doc);' "$js")" ] || fail "輸出 FB 時不需要隱藏外層圖層"
 
-    # 從 RAW 建立 PSD：參考圖層在存 PSD 之前移回最上層（不被剛放入的 RAW 蓋住）
+    # 從 RAW 建立 PSD：置中之後才在智慧型物件內加入參考圖層，且在存 PSD 之前；隱藏在存 PSD 之後（PSD 內要維持顯示）
     js=$(build_js false true "/tmp/a.ARW")
-    line_move=$(printf '%s\n' "$js" | grep -n '^moveNoExportLayersToTop(doc);$' | cut -d: -f1)
-    line_save_psd=$(printf '%s\n' "$js" | grep -n '^doc.save();$' | cut -d: -f1)
-    line_hide=$(printf '%s\n' "$js" | grep -n '^hideNoExportLayers(doc);$' | cut -d: -f1)
-    [ -n "$line_move" ] && [ -n "$line_save_psd" ] || fail "建立 PSD 時未把參考圖層移到最上層"
-    [ "$line_move" -lt "$line_save_psd" ] || fail "參考圖層必須在存 PSD 之前移到最上層"
-    [ "$line_save_psd" -lt "$line_hide" ] || fail "隱藏參考圖層必須在存 PSD 之後（PSD 內要維持顯示）"
+    line_add=$(line_of 'addIgMuteGuide(doc, smartLayer);' "$js")
+    line_save_psd=$(line_of 'doc.save();' "$js")
+    line_hide_so=$(line_of 'hideNoExportLayers(igSmartDoc);' "$js")
+    line_center=$(line_of 'smartLayer.translate(doc.width.as('"'"'px'"'"') / 2 - layerCenterX, doc.height.as('"'"'px'"'"') / 2 - layerCenterY);' "$js")
+    [ -n "$line_add" ] && [ -n "$line_save_psd" ] || fail "建立 PSD 時未在智慧型物件內加入參考圖層"
+    [ -n "$line_center" ] && [ "$line_center" -lt "$line_add" ] || fail "必須先把智慧型物件置中，再算參考圖層的位置"
+    [ "$line_add" -lt "$line_save_psd" ] || fail "參考圖層必須在存 PSD 之前加入"
+    [ "$line_save_psd" -lt "$line_hide_so" ] || fail "隱藏參考圖層必須在存 PSD 之後（PSD 內要維持顯示）"
 
-    # 產生的 JavaScript 與底版加圖層的指令碼語法正確
+    # 產生的 JavaScript 與補圖層的指令碼語法正確
     if command -v node > /dev/null 2>&1; then
         printf '%s\n' "$js" > "$TEST_ROOT/output_js_check.js"
         node --check "$TEST_ROOT/output_js_check.js" || fail "輸出用的 Photoshop JavaScript 語法錯誤"
         tail -n +2 "$ROOT/tools/add_ig_mute_guide.jsx" > "$TEST_ROOT/add_ig_mute_guide_check.js"
         node --check "$TEST_ROOT/add_ig_mute_guide_check.js" || fail "add_ig_mute_guide.jsx 語法錯誤"
     fi
-    grep -q "'\[不輸出\] IG靜音圖示'" "$ROOT/tools/add_ig_mute_guide.jsx" \
+
+    # afterraw.sh 與補救指令碼的位置數值必須一致，否則新舊 PSD 的參考圓形會對不上
+    for name in "igMuteBaseWidth:BASE_WIDTH" "igMuteDiameter:DIAMETER" "igMuteRightMargin:RIGHT_MARGIN" "igMuteBottomMargin:BOTTOM_MARGIN"; do
+        base_const=$(sed -n "s/^var ${name%%:*} = \\([0-9]*\\);\$/\\1/p" "$ROOT/afterraw.sh")
+        jsx_const=$(sed -n "s/^ *var ${name##*:} = \\([0-9]*\\);.*\$/\\1/p" "$ROOT/tools/add_ig_mute_guide.jsx")
+        [ -n "$base_const" ] && [ "$base_const" = "$jsx_const" ] \
+            || fail "${name%%:*} 與 tools/add_ig_mute_guide.jsx 的 ${name##*:} 不一致（${base_const} vs ${jsx_const}）"
+    done
+    grep -q "var LAYER_NAME = PREFIX + ' IG靜音圖示';" "$ROOT/tools/add_ig_mute_guide.jsx" \
+        && grep -q "var PREFIX = '\[不輸出\]';" "$ROOT/tools/add_ig_mute_guide.jsx" \
         || fail "add_ig_mute_guide.jsx 的圖層名稱必須以「[不輸出]」開頭"
 }
 

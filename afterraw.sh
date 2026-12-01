@@ -677,7 +677,7 @@ function saveJpgOverwrite(documentToSave, outputPath) {
 // 名稱以「[不輸出]」開頭的圖層（例如 IG 靜音圖示的位置參考）只在 Photoshop 編輯時顯示，不進入成品
 var noExportPrefix = '[不輸出]';
 
-// 輸出 IG 前隱藏「[不輸出]」圖層（含群組內的）；輸出後文件不存回，PSD 內的圖層維持顯示
+// 輸出前隱藏「[不輸出]」圖層（含群組內的）；輸出後文件不存回，PSD 內的圖層維持顯示
 function hideNoExportLayers(container) {
     for (var i = 0; i < container.layers.length; i++) {
         var layer = container.layers[i];
@@ -689,16 +689,66 @@ function hideNoExportLayers(container) {
     }
 }
 
-// 把最上層的「[不輸出]」圖層移回最上層，避免被剛放入的 RAW 蓋住
-function moveNoExportLayersToTop(documentToArrange) {
-    var guides = [];
-    for (var i = 0; i < documentToArrange.layers.length; i++) {
-        if (documentToArrange.layers[i].name.indexOf(noExportPrefix) == 0) {
-            guides.push(documentToArrange.layers[i]);
+// IG 靜音圖示位置參考（半透明天藍色圓形）：以 4160×5200 的 IG 畫布量測，單位 px；畫布寬度不同時依寬度等比例縮放。
+// 這四個數值須與 tools/add_ig_mute_guide.jsx 一致
+var igMuteGuideName = noExportPrefix + ' IG靜音圖示';
+var igMuteBaseWidth = 4160;
+var igMuteDiameter = 270;
+var igMuteRightMargin = 287;
+var igMuteBottomMargin = 287;
+
+// 在智慧型物件「內容」的最上層加入 IG 靜音圖示位置參考。上字是在智慧型物件裡做的，參考圖層放在外面就看不到
+function addIgMuteGuide(mainDoc, soLayer) {
+    var oldRulerUnits = app.preferences.rulerUnits;
+    app.preferences.rulerUnits = Units.PIXELS;
+    try {
+        // 先在整張畫布的座標算出圓形，再換算成智慧型物件內容的座標（智慧型物件在畫布上的範圍 = soLayer.bounds）
+        var scale = mainDoc.width.as('px') / igMuteBaseWidth;
+        var centerX = mainDoc.width.as('px') - igMuteRightMargin * scale;
+        var centerY = mainDoc.height.as('px') - igMuteBottomMargin * scale;
+        var radius = igMuteDiameter * scale / 2;
+        var soBounds = soLayer.bounds;
+        var layerLeft = soBounds[0].as('px');
+        var layerTop = soBounds[1].as('px');
+        var layerWidth = soBounds[2].as('px') - layerLeft;
+        var layerHeight = soBounds[3].as('px') - layerTop;
+
+        mainDoc.activeLayer = soLayer;
+        executeAction(idplacedLayerEditContents, undefined, DialogModes.NO);
+        var soDoc = app.activeDocument;
+        var kx = soDoc.width.as('px') / layerWidth;
+        var ky = soDoc.height.as('px') / layerHeight;
+
+        for (var i = soDoc.artLayers.length - 1; i >= 0; i--) {
+            if (soDoc.artLayers[i].name == igMuteGuideName) {
+                soDoc.artLayers[i].remove();
+            }
         }
-    }
-    for (var j = guides.length - 1; j >= 0; j--) {
-        guides[j].move(documentToArrange, ElementPlacement.PLACEATBEGINNING);
+
+        var points = [];
+        for (var step = 0; step < 180; step++) {
+            var angle = step * 2 * Math.PI / 180;
+            points.push([(centerX + radius * Math.cos(angle) - layerLeft) * kx, (centerY + radius * Math.sin(angle) - layerTop) * ky]);
+        }
+
+        var guideLayer = soDoc.artLayers.add();
+        guideLayer.name = igMuteGuideName;
+        soDoc.activeLayer = guideLayer;
+        var guideColor = new SolidColor();
+        guideColor.rgb.red = 86;
+        guideColor.rgb.green = 156;
+        guideColor.rgb.blue = 214;
+        soDoc.selection.select(points, SelectionType.REPLACE, 0, true);
+        soDoc.selection.fill(guideColor, ColorBlendMode.NORMAL, 100, false);
+        soDoc.selection.deselect();
+        guideLayer.opacity = 45;
+        guideLayer.move(soDoc, ElementPlacement.PLACEATBEGINNING);
+
+        soDoc.save();
+        soDoc.close(SaveOptions.DONOTSAVECHANGES);
+        app.activeDocument = mainDoc;
+    } finally {
+        app.preferences.rulerUnits = oldRulerUnits;
     }
 }
 
@@ -772,8 +822,8 @@ var layerCenterX = (bounds[0].as('px') + bounds[2].as('px')) / 2;
 var layerCenterY = (bounds[1].as('px') + bounds[3].as('px')) / 2;
 smartLayer.translate(doc.width.as('px') / 2 - layerCenterX, doc.height.as('px') / 2 - layerCenterY);
 
-// 底版裡「[不輸出]」的參考圖層保持在最上層
-moveNoExportLayersToTop(doc);
+// 第三次編輯智慧型物件：在內容最上層加入「[不輸出]」IG 靜音圖示位置參考（智慧型物件已置中，才能算出正確位置）
+addIgMuteGuide(doc, smartLayer);
 
 // 儲存 PSD
 doc.save();
@@ -793,6 +843,7 @@ if (smartLayer == null) {
 doc.activeLayer = smartLayer;
 executeAction(idplacedLayerEditContents, undefined, DialogModes.NO);
 var fbDoc = app.activeDocument;
+hideNoExportLayers(fbDoc);
 fbDoc.convertProfile('sRGB IEC61966-2.1', Intent.RELATIVECOLORIMETRIC, true, false);
 saveJpgOverwrite(fbDoc, fbOutput);
 fbDoc.close(SaveOptions.DONOTSAVECHANGES);
@@ -802,8 +853,21 @@ app.activeDocument = doc;
 
     if [ "$DO_IG" = true ]; then
         js+="
-// IG：隱藏「[不輸出]」圖層後，整張畫布轉換為 sRGB 導出 JPG，不存回
+// IG：隱藏智慧型物件內外的「[不輸出]」圖層後，整張畫布轉換為 sRGB 導出 JPG，不存回
+// （智慧型物件內容改了只存在記憶體裡的文件，PSD 檔最後以 DONOTSAVECHANGES 關閉，所以 PSD 內的圖層維持顯示）
 app.activeDocument = doc;
+if (smartLayer == null) {
+    smartLayer = findSmartObjectLayer(doc);
+}
+if (smartLayer != null) {
+    doc.activeLayer = smartLayer;
+    executeAction(idplacedLayerEditContents, undefined, DialogModes.NO);
+    var igSmartDoc = app.activeDocument;
+    hideNoExportLayers(igSmartDoc);
+    igSmartDoc.save();
+    igSmartDoc.close(SaveOptions.DONOTSAVECHANGES);
+    app.activeDocument = doc;
+}
 hideNoExportLayers(doc);
 doc.convertProfile('sRGB IEC61966-2.1', Intent.RELATIVECOLORIMETRIC, true, false);
 saveJpgOverwrite(doc, igOutput);
