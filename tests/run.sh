@@ -909,6 +909,59 @@ test_afterraw_output_modes_cleanup() {
     [[ "$output" = *"沒有找到 .ARW 或 .RAW 檔案"* ]] || fail "RAW 目錄沒有 RAW 時未說明：$output"
 }
 
+# IG 輸出：「[不輸出]」圖層（例如 IG 靜音圖示位置參考）輸出前隱藏，且建立 PSD 時留在最上層
+test_afterraw_no_export_layers() {
+    local functions
+    local js
+    local line_hide
+    local line_save_ig
+    local line_move
+    local line_save_psd
+
+    # build_output_js 內的 JavaScript 有行首的 }，所以以下一段的註解當結尾，不能用 /^}/
+    functions=$(sed -n '/^js_quote() {/,/^}/p;/^build_output_js() {/,/^# 依 JOB_PSD_FILES/p' "$ROOT/afterraw.sh")
+    [ -n "$functions" ] || fail "找不到 build_output_js"
+
+    build_js() {
+        DO_FB="$1" DO_IG="$2" RAW_FILE_FOR_TEST="$3" /bin/bash -c "$functions"'
+build_output_js "/tmp/a.psd" "$RAW_FILE_FOR_TEST" "/tmp/fb.jpg" "/tmp/ig.jpg"'
+    }
+
+    # 只輸出 IG、沿用現有 PSD：隱藏發生在存成 JPG 之前，且不存回 PSD
+    js=$(build_js false true "")
+    line_hide=$(printf '%s\n' "$js" | grep -n '^hideNoExportLayers(doc);$' | cut -d: -f1)
+    line_save_ig=$(printf '%s\n' "$js" | grep -n '^saveJpgOverwrite(doc, igOutput);$' | cut -d: -f1)
+    [ -n "$line_hide" ] || fail "輸出 IG 前未隱藏「[不輸出]」圖層"
+    [ -n "$line_save_ig" ] || fail "找不到 IG 存檔指令"
+    [ "$line_hide" -lt "$line_save_ig" ] || fail "「[不輸出]」圖層必須在 IG 存成 JPG 之前隱藏"
+    [[ "$js" == *"var noExportPrefix = '[不輸出]';"* ]] || fail "找不到「[不輸出]」圖層前綴"
+    [[ "$js" != *"doc.save();"* ]] || fail "只從現有 PSD 輸出時不應存回 PSD"
+    [[ "$js" == *"doc.close(SaveOptions.DONOTSAVECHANGES);"* ]] || fail "輸出後不應存回 PSD（隱藏不能影響 PSD）"
+
+    # 只輸出 FB：FB 是智慧型物件內容，不需要隱藏
+    js=$(build_js true false "")
+    [ -z "$(printf '%s\n' "$js" | grep '^hideNoExportLayers(doc);$')" ] || fail "輸出 FB 時不需要隱藏圖層"
+
+    # 從 RAW 建立 PSD：參考圖層在存 PSD 之前移回最上層（不被剛放入的 RAW 蓋住）
+    js=$(build_js false true "/tmp/a.ARW")
+    line_move=$(printf '%s\n' "$js" | grep -n '^moveNoExportLayersToTop(doc);$' | cut -d: -f1)
+    line_save_psd=$(printf '%s\n' "$js" | grep -n '^doc.save();$' | cut -d: -f1)
+    line_hide=$(printf '%s\n' "$js" | grep -n '^hideNoExportLayers(doc);$' | cut -d: -f1)
+    [ -n "$line_move" ] && [ -n "$line_save_psd" ] || fail "建立 PSD 時未把參考圖層移到最上層"
+    [ "$line_move" -lt "$line_save_psd" ] || fail "參考圖層必須在存 PSD 之前移到最上層"
+    [ "$line_save_psd" -lt "$line_hide" ] || fail "隱藏參考圖層必須在存 PSD 之後（PSD 內要維持顯示）"
+
+    # 產生的 JavaScript 與底版加圖層的指令碼語法正確
+    if command -v node > /dev/null 2>&1; then
+        printf '%s\n' "$js" > "$TEST_ROOT/output_js_check.js"
+        node --check "$TEST_ROOT/output_js_check.js" || fail "輸出用的 Photoshop JavaScript 語法錯誤"
+        tail -n +2 "$ROOT/tools/add_ig_mute_guide.jsx" > "$TEST_ROOT/add_ig_mute_guide_check.js"
+        node --check "$TEST_ROOT/add_ig_mute_guide_check.js" || fail "add_ig_mute_guide.jsx 語法錯誤"
+    fi
+    grep -q "'\[不輸出\] IG靜音圖示'" "$ROOT/tools/add_ig_mute_guide.jsx" \
+        || fail "add_ig_mute_guide.jsx 的圖層名稱必須以「[不輸出]」開頭"
+}
+
 test_afterraw_denoise_target() {
     local functions
     local result
@@ -1431,6 +1484,7 @@ test_afterraw_file_arguments
 test_afterraw_split_existing_psd
 test_afterraw_cleanup_outputs_without_raw
 test_afterraw_output_modes_cleanup
+test_afterraw_no_export_layers
 test_afterraw_denoise_target
 test_organize_raw_by_date
 test_rename_raw

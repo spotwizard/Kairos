@@ -1,0 +1,68 @@
+#target photoshop
+// 在目前開啟的「__IG 底版.psd」加入「IG 靜音圖示」位置參考圖層（半透明紅色圓形）。
+// 圖層名稱以「[不輸出]」開頭：afterraw.sh 輸出 IG JPG 前會自動隱藏，所以只在 Photoshop 內看得到，不會進入成品。
+// 用法：Photoshop 開啟 __IG 底版.psd → 檔案 → 指令碼 → 瀏覽… → 選此檔 → 確認位置後存檔（Cmd+S）。
+// 重複執行會先刪除舊的同名圖層再重建，所以也可用來更新位置。
+//
+// 量測依據：IG 手機畫面截圖。畫布寬 4160px、4:5（4160×5200）時，
+// 靜音圓形直徑約 280px，圓心距畫布右緣約 240px、距下緣約 230px（誤差約 ±5px）。
+// 畫布尺寸不同時，依寬度等比例縮放。
+(function () {
+    if (app.documents.length == 0) {
+        alert('請先開啟 __IG 底版.psd，再執行這個指令碼。');
+        return;
+    }
+
+    var LAYER_NAME = '[不輸出] IG靜音圖示';
+    var BASE_WIDTH = 4160;
+    var DIAMETER = 280;       // 圓形直徑
+    var RIGHT_MARGIN = 240;   // 圓心距畫布右緣
+    var BOTTOM_MARGIN = 230;  // 圓心距畫布下緣
+    var OPACITY = 60;         // 圖層不透明度（%）
+
+    var doc = app.activeDocument;
+    var oldRulerUnits = app.preferences.rulerUnits;
+    app.preferences.rulerUnits = Units.PIXELS;
+
+    try {
+        var docWidth = doc.width.as('px');
+        var docHeight = doc.height.as('px');
+        var scale = docWidth / BASE_WIDTH;
+
+        // 刪除舊的同名圖層（只找最上層）
+        for (var i = doc.artLayers.length - 1; i >= 0; i--) {
+            if (doc.artLayers[i].name == LAYER_NAME) {
+                doc.artLayers[i].remove();
+            }
+        }
+
+        var centerX = docWidth - RIGHT_MARGIN * scale;
+        var centerY = docHeight - BOTTOM_MARGIN * scale;
+        var radius = DIAMETER * scale / 2;
+
+        // 以 180 邊形近似圓形做選取範圍
+        var points = [];
+        for (var step = 0; step < 180; step++) {
+            var angle = step * 2 * Math.PI / 180;
+            points.push([centerX + radius * Math.cos(angle), centerY + radius * Math.sin(angle)]);
+        }
+
+        var guideLayer = doc.artLayers.add();
+        guideLayer.name = LAYER_NAME;
+        doc.activeLayer = guideLayer;
+
+        var red = new SolidColor();
+        red.rgb.red = 255;
+        red.rgb.green = 0;
+        red.rgb.blue = 0;
+
+        doc.selection.select(points, SelectionType.REPLACE, 0, true);
+        doc.selection.fill(red, ColorBlendMode.NORMAL, 100, false);
+        doc.selection.deselect();
+
+        guideLayer.opacity = OPACITY;
+        guideLayer.move(doc, ElementPlacement.PLACEATBEGINNING);
+    } finally {
+        app.preferences.rulerUnits = oldRulerUnits;
+    }
+})();

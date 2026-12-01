@@ -674,6 +674,34 @@ function saveJpgOverwrite(documentToSave, outputPath) {
     documentToSave.saveAs(jpgFile, jpgOptions, true, Extension.LOWERCASE);
 }
 
+// 名稱以「[不輸出]」開頭的圖層（例如 IG 靜音圖示的位置參考）只在 Photoshop 編輯時顯示，不進入成品
+var noExportPrefix = '[不輸出]';
+
+// 輸出 IG 前隱藏「[不輸出]」圖層（含群組內的）；輸出後文件不存回，PSD 內的圖層維持顯示
+function hideNoExportLayers(container) {
+    for (var i = 0; i < container.layers.length; i++) {
+        var layer = container.layers[i];
+        if (layer.name.indexOf(noExportPrefix) == 0) {
+            layer.visible = false;
+        } else if (layer.typename == 'LayerSet') {
+            hideNoExportLayers(layer);
+        }
+    }
+}
+
+// 把最上層的「[不輸出]」圖層移回最上層，避免被剛放入的 RAW 蓋住
+function moveNoExportLayersToTop(documentToArrange) {
+    var guides = [];
+    for (var i = 0; i < documentToArrange.layers.length; i++) {
+        if (documentToArrange.layers[i].name.indexOf(noExportPrefix) == 0) {
+            guides.push(documentToArrange.layers[i]);
+        }
+    }
+    for (var j = guides.length - 1; j >= 0; j--) {
+        guides[j].move(documentToArrange, ElementPlacement.PLACEATBEGINNING);
+    }
+}
+
 // 由上往下找第一個智慧型物件圖層（放入的 RAW）
 function findSmartObjectLayer(documentToSearch) {
     for (var i = 0; i < documentToSearch.layers.length; i++) {
@@ -744,6 +772,9 @@ var layerCenterX = (bounds[0].as('px') + bounds[2].as('px')) / 2;
 var layerCenterY = (bounds[1].as('px') + bounds[3].as('px')) / 2;
 smartLayer.translate(doc.width.as('px') / 2 - layerCenterX, doc.height.as('px') / 2 - layerCenterY);
 
+// 底版裡「[不輸出]」的參考圖層保持在最上層
+moveNoExportLayersToTop(doc);
+
 // 儲存 PSD
 doc.save();
 "
@@ -771,8 +802,9 @@ app.activeDocument = doc;
 
     if [ "$DO_IG" = true ]; then
         js+="
-// IG：整張畫布轉換為 sRGB 後導出 JPG，不存回
+// IG：隱藏「[不輸出]」圖層後，整張畫布轉換為 sRGB 導出 JPG，不存回
 app.activeDocument = doc;
+hideNoExportLayers(doc);
 doc.convertProfile('sRGB IEC61966-2.1', Intent.RELATIVECOLORIMETRIC, true, false);
 saveJpgOverwrite(doc, igOutput);
 "
