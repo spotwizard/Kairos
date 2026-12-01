@@ -4,8 +4,8 @@
 // 用法：Photoshop 開啟 __IG 底版.psd → 檔案 → 指令碼 → 瀏覽… → 選此檔 → 確認位置後存檔（Cmd+S）。
 // 重複執行會先刪除舊的同名圖層再重建，所以也可用來更新位置。
 //
-// 量測依據：IG 手機畫面截圖。畫布寬 4160px、4:5（4160×5200）時，
-// 靜音圓形直徑約 280px，圓心距畫布右緣約 240px、距下緣約 230px（誤差約 ±5px）。
+// 量測依據：IG 手機畫面截圖（整張畫布含奶油色邊框佔滿畫面寬度）。畫布寬 4160px、4:5（4160×5200）時，
+// 靜音圓形直徑約 270px，圓心距畫布右緣、下緣各約 287px（誤差約 ±5px）。
 // 畫布尺寸不同時，依寬度等比例縮放。
 (function () {
     if (app.documents.length == 0) {
@@ -15,9 +15,9 @@
 
     var LAYER_NAME = '[不輸出] IG靜音圖示';
     var BASE_WIDTH = 4160;
-    var DIAMETER = 280;       // 圓形直徑
-    var RIGHT_MARGIN = 240;   // 圓心距畫布右緣
-    var BOTTOM_MARGIN = 230;  // 圓心距畫布下緣
+    var DIAMETER = 270;       // 圓形直徑
+    var RIGHT_MARGIN = 287;   // 圓心距畫布右緣
+    var BOTTOM_MARGIN = 287;  // 圓心距畫布下緣
     var OPACITY = 60;         // 圖層不透明度（%）
 
     var doc = app.activeDocument;
