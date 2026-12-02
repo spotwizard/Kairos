@@ -796,7 +796,7 @@ mkDesc.putReference(charIDToTypeID('null'), adjRef);
 var descType = new ActionDescriptor();
 var descExposure = new ActionDescriptor();
 descExposure.putDouble(stringIDToTypeID('offset'), 0.0042); // 偏移量
-descExposure.putDouble(stringIDToTypeID('gammaCorrection'), 1.15); // Gamma 校正
+descExposure.putDouble(stringIDToTypeID('gammaCorrection'), 1.10); // Gamma 校正
 descType.putObject(charIDToTypeID('Type'), stringIDToTypeID('exposure'), descExposure);
 mkDesc.putObject(charIDToTypeID('Usng'), charIDToTypeID('AdjL'), descType);
 executeAction(charIDToTypeID('Mk  '), mkDesc, DialogModes.NO);
