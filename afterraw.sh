@@ -772,18 +772,39 @@ var smartLayer = null;
 var rawFile = $(js_quote "$raw_file");
 
 // 畫布調成 3:4：寬度不變，高度 = 寬度 × 4 ÷ 3，上下對稱擴張。底版已經是 3:4 就不動。
-// 擴張出來的區域填入底版左上角像素的顏色（也就是白邊底色），取不到顏色時沿用 Photoshop 目前的背景色
+// 底版沒有鎖定的「背景」圖層時，擴張出來的區域是透明的（會看到棋盤格），所以擴張後要在最底層補一層整張畫布的底色。
+// 底色取底版左上角像素的顏色（也就是白邊底色），取不到時用 Photoshop 目前的背景色
 var oldCanvasRulerUnits = app.preferences.rulerUnits;
 app.preferences.rulerUnits = Units.PIXELS;
 try {
     var canvasTargetHeight = Math.round(doc.width.as('px') * 4 / 3);
     if (Math.abs(doc.height.as('px') - canvasTargetHeight) > 1) {
+        var canvasFillColor = new SolidColor();
+        canvasFillColor.rgb.red = app.backgroundColor.rgb.red;
+        canvasFillColor.rgb.green = app.backgroundColor.rgb.green;
+        canvasFillColor.rgb.blue = app.backgroundColor.rgb.blue;
         try {
             var cornerSampler = doc.colorSamplers.add([1, 1]);
-            app.backgroundColor = cornerSampler.color;
+            canvasFillColor.rgb.red = cornerSampler.color.rgb.red;
+            canvasFillColor.rgb.green = cornerSampler.color.rgb.green;
+            canvasFillColor.rgb.blue = cornerSampler.color.rgb.blue;
             cornerSampler.remove();
         } catch (cornerError) {}
         doc.resizeCanvas(doc.width, UnitValue(canvasTargetHeight, 'px'), AnchorPosition.MIDDLECENTER);
+
+        var canvasFillLayer = doc.artLayers.add();
+        canvasFillLayer.name = '3:4 畫布底色';
+        var canvasW = doc.width.as('px');
+        var canvasH = doc.height.as('px');
+        doc.selection.select([[0, 0], [canvasW, 0], [canvasW, canvasH], [0, canvasH]]);
+        doc.selection.fill(canvasFillColor);
+        doc.selection.deselect();
+        try {
+            canvasFillLayer.move(doc, ElementPlacement.PLACEATEND);
+        } catch (moveError) {
+            // 底版若有鎖定的背景圖層，新擴張的區域本來就會被填色，不需要這一層
+            canvasFillLayer.remove();
+        }
     }
 } finally {
     app.preferences.rulerUnits = oldCanvasRulerUnits;

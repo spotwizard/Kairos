@@ -33,6 +33,7 @@ class Layer {
         const doc = this.owner;
         this.remove();
         if (target instanceof Doc && placement === 'PLACEATBEGINNING') { doc.layers.unshift(this); return; }
+        if (target instanceof Doc && placement === 'PLACEATEND') { doc.layers.push(this); return; }
         if (target instanceof Layer && placement === 'PLACEBEFORE') { doc.layers.splice(doc.layers.indexOf(target), 0, this); return; }
         throw new Error('模擬器不支援的 move：' + placement);
     }
@@ -97,7 +98,7 @@ class Doc {
     resizeImage(w, h) { this.w = w.as('px'); this.h = h.as('px'); }
     resizeCanvas(w, h, anchor) { this.w = w.as('px'); this.h = h.as('px'); canvasResizes.push(anchor); }
     get colorSamplers() {
-        return { add(point) { samplerPoints.push(point); return { color: { sampled: true }, remove() {} }; } };
+        return { add(point) { samplerPoints.push(point); return { color: { rgb: { red: 253, green: 252, blue: 245 } }, remove() {} }; } };
     }
 }
 
@@ -151,7 +152,7 @@ if (scenario === 'existing') {
 
 app = {
     preferences: { rulerUnits: 'px' },
-    backgroundColor: null,
+    backgroundColor: { rgb: { red: 255, green: 255, blue: 255 } },
     activeDocument: null,
     open() { this.activeDocument = mainDoc; return mainDoc; },
 };
@@ -180,7 +181,7 @@ const context = {
     app, File: FileStub, SolidColor, ActionDescriptor, ActionReference, executeAction,
     JPEGSaveOptions: class {}, FormatOptions: { STANDARDBASELINE: 1 }, Extension: { LOWERCASE: 1 },
     Units: { PIXELS: 'px' }, LayerKind: { SMARTOBJECT: 'SMARTOBJECT' }, SaveOptions: { DONOTSAVECHANGES: 'DONOTSAVECHANGES' },
-    ElementPlacement: { PLACEBEFORE: 'PLACEBEFORE', PLACEATBEGINNING: 'PLACEATBEGINNING' },
+    ElementPlacement: { PLACEBEFORE: 'PLACEBEFORE', PLACEATBEGINNING: 'PLACEATBEGINNING', PLACEATEND: 'PLACEATEND' },
     SelectionType: { REPLACE: 1 }, ColorBlendMode: { NORMAL: 1 }, Intent: { RELATIVECOLORIMETRIC: 1 },
     DialogModes: { NO: 1 }, ResampleMethod: { BICUBIC: 1 }, AnchorPosition: { MIDDLECENTER: 'MIDDLECENTER' },
     UnitValue: (v) => px(v), stringIDToTypeID: (s) => s, charIDToTypeID: (s) => s, Math,
@@ -206,7 +207,11 @@ if (scenario === 'create') {
     assert.strictEqual(mainDoc.w, 4160, '畫布寬度不應改變：' + mainDoc.w);
     assert.deepStrictEqual(canvasResizes, ['MIDDLECENTER'], '應只以置中錨點調整畫布一次');
     assert.strictEqual(JSON.stringify(samplerPoints), '[[1,1]]', '應取底版左上角像素顏色');
-    assert.deepStrictEqual(app.backgroundColor, { sampled: true }, '擴張前應先把背景色設成取樣到的顏色');
+    // 擴張後要在最底層補一層整張畫布的底色（底版沒有鎖定的背景圖層時，新擴張的區域是透明的）
+    const fillLayer = mainDoc.layers[mainDoc.layers.length - 1];
+    assert.strictEqual(fillLayer.name, '3:4 畫布底色', '最底層不是畫布底色圖層：' + mainDoc.layers.map((l) => l.name));
+    assert.strictEqual(JSON.stringify(fillLayer.fillInfo.points), '[[0,0],[4160,0],[4160,5547],[0,5547]]', '底色沒有鋪滿整張畫布');
+    assert.strictEqual(JSON.stringify(fillLayer.fillInfo.color.rgb), '{"red":253,"green":252,"blue":245}', '底色不是底版左上角像素的顏色');
     // 智慧型物件已置中：4000×5333 在 4160×5547（3:4） 畫布上
     // 3:4 的 4000px 寬對應高 5333.33px（不是整數），所以高度與垂直位置用誤差範圍比對
     const soHeight = 4000 * 4 / 3;
