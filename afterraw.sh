@@ -230,8 +230,8 @@ CAMERA_RAW_DONE_BUTTON="完成"
 CAMERA_RAW_DONE_BUTTON_EN="Done"
 CAMERA_RAW_DONE_AX_WAIT_SECONDS=10
 MANUAL_NOISE_REDUCTION_AMOUNT=20
-CAMERA_RAW_CROP_WIDTH=4
-CAMERA_RAW_CROP_HEIGHT=5
+CAMERA_RAW_CROP_WIDTH=3
+CAMERA_RAW_CROP_HEIGHT=4
 CAMERA_RAW_CROP_UNIT=3
 CAMERA_RAW_RELOAD_WAIT_SECONDS=120
 PREFLIGHT_WAIT_SECONDS=3600
@@ -982,7 +982,7 @@ apply_camera_raw_preflight() {
     xmp_file="${raw_file%.*}.xmp"
 
     if ! crop_values=$(calculate_camera_raw_center_crop "$raw_file"); then
-        echo "✗ 無法計算 4:5 置中裁切框：$raw_name"
+        echo "✗ 無法計算 3:4 置中裁切框：$raw_name"
         return 1
     fi
     read -r crop_left crop_top crop_right crop_bottom <<< "$crop_values"
@@ -1008,11 +1008,11 @@ apply_camera_raw_preflight() {
 
     if [ -f "$xmp_file" ]; then
         if exiftool -m -overwrite_original "${exiftool_args[@]}" "$xmp_file" > /dev/null; then
-            echo "✓ 已更新 Camera Raw 前置設定與 4:5 置中裁切：$raw_name"
+            echo "✓ 已更新 Camera Raw 前置設定與 3:4 置中裁切：$raw_name"
             return 0
         fi
     elif exiftool -m -o "$xmp_file" "${exiftool_args[@]}" "$raw_file" > /dev/null; then
-        echo "✓ 已建立 Camera Raw 前置設定與 4:5 置中裁切：$raw_name"
+        echo "✓ 已建立 Camera Raw 前置設定與 3:4 置中裁切：$raw_name"
         return 0
     fi
 
@@ -1040,11 +1040,11 @@ apply_camera_raw_manual_noise_reduction() {
         -XMP-crs:CropHeight="$CAMERA_RAW_CROP_HEIGHT" \
         -XMP-crs:CropUnit#="$CAMERA_RAW_CROP_UNIT" \
         "$xmp_file" > /dev/null; then
-        echo "✓ 已套用雜訊明度/顏色=${MANUAL_NOISE_REDUCTION_AMOUNT} 與裁切比例 4:5：$raw_name"
+        echo "✓ 已套用雜訊明度/顏色=${MANUAL_NOISE_REDUCTION_AMOUNT} 與裁切比例 3:4：$raw_name"
         return 0
     fi
 
-    echo "✗ 雜訊明度/顏色=${MANUAL_NOISE_REDUCTION_AMOUNT} 或裁切比例 4:5 設定失敗：$raw_name"
+    echo "✗ 雜訊明度/顏色=${MANUAL_NOISE_REDUCTION_AMOUNT} 或裁切比例 3:4 設定失敗：$raw_name"
     return 1
 }
 
@@ -2405,7 +2405,7 @@ if [ "$DO_PRE" = true ]; then
 
     echo ""
     echo "開始套用 Camera Raw 前置設定..."
-    echo "此步驟會跳過同時已有 .xmp 與 .acr 的 RAW；其餘檔案會先寫入描述檔 Adobe顏色、光學與 4:5 置中裁切框等前置設定（不含雜訊明度/顏色）；RAW 載入後全選、勾選「去除雜色」並等待，先按「完成」關閉 Camera Raw，再寫入雜訊 20 到 .xmp，最後重新載入 RAW。"
+    echo "此步驟會跳過同時已有 .xmp 與 .acr 的 RAW；其餘檔案會先寫入描述檔 Adobe顏色、光學與 3:4 置中裁切框等前置設定（不含雜訊明度/顏色）；RAW 載入後全選、勾選「去除雜色」並等待，先按「完成」關閉 Camera Raw，再寫入雜訊 20 到 .xmp，最後重新載入 RAW。"
 
     for file in "${RAW_FILES_FOUND[@]}"; do
         if raw_has_completed_sidecars "$file"; then
