@@ -47,6 +47,8 @@ class Selection {
 
 const outputs = {};          // 輸出路徑 → 輸出當下的圖層狀態
 const psdOnDisk = { saves: 0, soGuideVisible: null };
+const canvasResizes = [];     // resizeCanvas 的錨點
+const samplerPoints = [];     // 取色位置
 let app;
 
 class Doc {
@@ -93,6 +95,10 @@ class Doc {
     }
     convertProfile() {}
     resizeImage(w, h) { this.w = w.as('px'); this.h = h.as('px'); }
+    resizeCanvas(w, h, anchor) { this.w = w.as('px'); this.h = h.as('px'); canvasResizes.push(anchor); }
+    get colorSamplers() {
+        return { add(point) { samplerPoints.push(point); return { color: { sampled: true }, remove() {} }; } };
+    }
 }
 
 function insert(doc, layer, index) { layer.owner = doc; doc.layers.splice(index, 0, layer); }
@@ -126,7 +132,8 @@ function openContents(so) {
 }
 
 function makeMainDoc() {
-    const main = new Doc('main', 4160, 5547);
+    // 「建立 PSD」情境的底版是舊的 4:5 畫布（4160×5200），程式要自動調成 3:4；其餘情境的 PSD 已是 3:4
+    const main = new Doc('main', 4160, scenario === 'create' ? 5200 : 5547);
     const bg = new Layer('背景'); insert(main, bg, 0); main.activeLayer = bg;
     return main;
 }
@@ -144,6 +151,7 @@ if (scenario === 'existing') {
 
 app = {
     preferences: { rulerUnits: 'px' },
+    backgroundColor: null,
     activeDocument: null,
     open() { this.activeDocument = mainDoc; return mainDoc; },
 };
@@ -174,7 +182,7 @@ const context = {
     Units: { PIXELS: 'px' }, LayerKind: { SMARTOBJECT: 'SMARTOBJECT' }, SaveOptions: { DONOTSAVECHANGES: 'DONOTSAVECHANGES' },
     ElementPlacement: { PLACEBEFORE: 'PLACEBEFORE', PLACEATBEGINNING: 'PLACEATBEGINNING' },
     SelectionType: { REPLACE: 1 }, ColorBlendMode: { NORMAL: 1 }, Intent: { RELATIVECOLORIMETRIC: 1 },
-    DialogModes: { NO: 1 }, ResampleMethod: { BICUBIC: 1 },
+    DialogModes: { NO: 1 }, ResampleMethod: { BICUBIC: 1 }, AnchorPosition: { MIDDLECENTER: 'MIDDLECENTER' },
     UnitValue: (v) => px(v), stringIDToTypeID: (s) => s, charIDToTypeID: (s) => s, Math,
 };
 
@@ -193,6 +201,12 @@ if (scenario === 'create') {
     assert.strictEqual(top.name, GUIDE_NAME, '參考圖層不在智慧型物件內容的最上層：' + so.store.layers.map((l) => l.name));
     assert.ok(so.store.layers.some((l) => l.name === '曝光度'), '曝光度調整圖層不見了');
     assert.strictEqual(mainDoc.layers.filter(isGuide).length, 0, '外層（智慧型物件外）不應該有參考圖層');
+    // 畫布由 4:5（4160×5200）自動調成 3:4（4160×5547），上下對稱擴張，並用左上角像素顏色當背景色
+    assert.strictEqual(mainDoc.h, 5547, '畫布高度沒有調成 3:4：' + mainDoc.h);
+    assert.strictEqual(mainDoc.w, 4160, '畫布寬度不應改變：' + mainDoc.w);
+    assert.deepStrictEqual(canvasResizes, ['MIDDLECENTER'], '應只以置中錨點調整畫布一次');
+    assert.strictEqual(JSON.stringify(samplerPoints), '[[1,1]]', '應取底版左上角像素顏色');
+    assert.deepStrictEqual(app.backgroundColor, { sampled: true }, '擴張前應先把背景色設成取樣到的顏色');
     // 智慧型物件已置中：4000×5333 在 4160×5547（3:4） 畫布上
     // 3:4 的 4000px 寬對應高 5333.33px（不是整數），所以高度與垂直位置用誤差範圍比對
     const soHeight = 4000 * 4 / 3;
@@ -216,6 +230,7 @@ if (scenario === 'create') {
 if (scenario === 'existing') {
     assert.ifError(thrown);
     assert.strictEqual(psdOnDisk.saves, 0, '根據現有 PSD 輸出時不應存回 PSD');
+    assert.strictEqual(canvasResizes.length, 0, '根據現有 PSD 輸出時不應調整畫布');
     assert.strictEqual(psdOnDisk.soGuideVisible, true, 'PSD 內的參考圖層應維持顯示');
     assert.strictEqual(mainDoc.closeMode, 'DONOTSAVECHANGES');
     assert.strictEqual(ig.outerGuideVisible, false, 'IG 不應看到外層舊版參考圖層');

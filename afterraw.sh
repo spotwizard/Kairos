@@ -644,7 +644,7 @@ js_quote() {
 }
 
 # 產生單一檔案的 Photoshop JavaScript。
-# 有 RAW 時：以底版 PSD 放入 RAW、轉成智慧型物件並加上曝光度調整、在智慧型物件內縮成寬 4000px、置中後存回 PSD。
+# 有 RAW 時：以底版 PSD 把畫布調成 3:4（寬度不變），放入 RAW、轉成智慧型物件並加上曝光度調整、在智慧型物件內縮成寬 4000px、置中後存回 PSD。
 # 沒有 RAW 時：開啟現有 PSD，不修改也不存回。
 # 之後依 DO_FB、DO_IG 從 PSD 輸出：FB 是智慧型物件內容，IG 是整張畫布。
 build_output_js() {
@@ -770,6 +770,24 @@ var smartLayer = null;
     if [ -n "$raw_file" ]; then
         js+="
 var rawFile = $(js_quote "$raw_file");
+
+// 畫布調成 3:4：寬度不變，高度 = 寬度 × 4 ÷ 3，上下對稱擴張。底版已經是 3:4 就不動。
+// 擴張出來的區域填入底版左上角像素的顏色（也就是白邊底色），取不到顏色時沿用 Photoshop 目前的背景色
+var oldCanvasRulerUnits = app.preferences.rulerUnits;
+app.preferences.rulerUnits = Units.PIXELS;
+try {
+    var canvasTargetHeight = Math.round(doc.width.as('px') * 4 / 3);
+    if (Math.abs(doc.height.as('px') - canvasTargetHeight) > 1) {
+        try {
+            var cornerSampler = doc.colorSamplers.add([1, 1]);
+            app.backgroundColor = cornerSampler.color;
+            cornerSampler.remove();
+        } catch (cornerError) {}
+        doc.resizeCanvas(doc.width, UnitValue(canvasTargetHeight, 'px'), AnchorPosition.MIDDLECENTER);
+    }
+} finally {
+    app.preferences.rulerUnits = oldCanvasRulerUnits;
+}
 
 // 匯入 RAW 檔案作為新圖層
 var idPlc = charIDToTypeID('Plc ');
