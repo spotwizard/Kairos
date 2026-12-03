@@ -1722,6 +1722,12 @@ click_camera_raw_denoise_by_ocr() {
         action=$(pick_camera_raw_denoise_target "$ocr_output" "$width" "$height")
         read -r action target_x target_y target_source <<< "$action"
 
+        # 已經點過「細部」展開後，「去除雜色」可能落在視窗下方（「細部」標題仍在畫面上，所以又被判成 expand）：
+        # 這時不能判定失敗，也不能再點標題（會把剛展開的面板收合），改成往下捲動繼續找
+        if [ "$action" = "expand" ] && [ "$expanded" -eq 1 ]; then
+            action="scroll"
+        fi
+
         case "$action" in
             check)
                 target_x=$((x + target_x))
@@ -1735,10 +1741,6 @@ click_camera_raw_denoise_by_ocr() {
                 return 0
                 ;;
             expand)
-                if [ "$expanded" -eq 1 ]; then
-                    echo "  文字辨識：已展開過「細部」仍看不到「${CAMERA_RAW_DENOISE_CHECKBOX}」"
-                    return 1
-                fi
                 target_x=$((x + target_x))
                 target_y=$((y + target_y))
                 echo "  文字辨識：「細部」已收合，點擊標題展開 ${target_x},${target_y}"
