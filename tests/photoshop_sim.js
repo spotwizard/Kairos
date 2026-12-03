@@ -126,7 +126,7 @@ function openContents(so) {
 }
 
 function makeMainDoc() {
-    const main = new Doc('main', 4160, 5200);
+    const main = new Doc('main', 4160, 5547);
     const bg = new Layer('背景'); insert(main, bg, 0); main.activeLayer = bg;
     return main;
 }
@@ -134,7 +134,7 @@ function makeMainDoc() {
 let mainDoc = makeMainDoc();
 if (scenario === 'existing') {
     // 已建立好的 PSD：智慧型物件在 (80,100)，內容裡已有參考圖層；外層另有舊版放在外面的參考圖層
-    const so = makeSmartObject(4000, 5000, true);
+    const so = makeSmartObject(4000, 5333, true);
     so.x = 80; so.y = 100; insert(mainDoc, so, 0);
     insert(mainDoc, new Layer(GUIDE_NAME), 0);
     psdOnDisk.soGuideVisible = true;
@@ -151,7 +151,7 @@ app = {
 function executeAction(id) {
     const doc = app.activeDocument;
     if (id === 'Plc ') {
-        const so = makeSmartObject(6000, 7500, false);
+        const so = makeSmartObject(6000, 8000, false);
         so.x = (doc.w - 6000) / 2; so.y = (doc.h - 7500) / 2;
         insert(doc, so, Math.max(doc.layers.indexOf(doc.activeLayer), 0));
         doc.activeLayer = so;
@@ -193,17 +193,20 @@ if (scenario === 'create') {
     assert.strictEqual(top.name, GUIDE_NAME, '參考圖層不在智慧型物件內容的最上層：' + so.store.layers.map((l) => l.name));
     assert.ok(so.store.layers.some((l) => l.name === '曝光度'), '曝光度調整圖層不見了');
     assert.strictEqual(mainDoc.layers.filter(isGuide).length, 0, '外層（智慧型物件外）不應該有參考圖層');
-    // 智慧型物件已置中：4000×5000 在 4160×5200 畫布上
-    assert.deepStrictEqual([so.x, so.y, so.store.w, so.store.h], [80, 100, 4000, 5000], '智慧型物件未置中或尺寸不對');
-    // 圓形位置：換算回整張畫布座標，應落在圓心 (4160-287, 5200-287)、半徑 135
+    // 智慧型物件已置中：4000×5333 在 4160×5547（3:4） 畫布上
+    // 3:4 的 4000px 寬對應高 5333.33px（不是整數），所以高度與垂直位置用誤差範圍比對
+    const soHeight = 4000 * 4 / 3;
+    assert.ok(so.x === 80 && so.store.w === 4000 && Math.abs(so.store.h - soHeight) < 0.5
+        && Math.abs(so.y - (5547 - soHeight) / 2) < 0.5, `智慧型物件未置中或尺寸不對：${[so.x, so.y, so.store.w, so.store.h]}`);
+    // 圓形位置：換算回整張畫布座標，應落在圓心 (4160-287, 5547-287)、半徑 135
     const pts = top.fillInfo.points;
     const cx = pts.reduce((s, p) => s + p[0], 0) / pts.length + so.x;
     const cy = pts.reduce((s, p) => s + p[1], 0) / pts.length + so.y;
     const r = Math.hypot(pts[0][0] + so.x - cx, pts[0][1] + so.y - cy);
-    assert.ok(Math.abs(cx - 3873) < 1 && Math.abs(cy - 4913) < 1, `圓心位置不對：(${cx}, ${cy})`);
+    assert.ok(Math.abs(cx - 3873) < 1 && Math.abs(cy - 5260) < 1, `圓心位置不對：(${cx}, ${cy})`);
     assert.ok(Math.abs(r - 135) < 0.5, `半徑不對：${r}`);
     // 圓形必須完全落在智慧型物件內容範圍內（否則會被裁掉）
-    for (const p of pts) assert.ok(p[0] >= 0 && p[0] <= 4000 && p[1] >= 0 && p[1] <= 5000, '圓形超出智慧型物件範圍');
+    for (const p of pts) assert.ok(p[0] >= 0 && p[0] <= 4000 && p[1] >= 0 && p[1] <= 5334, '圓形超出智慧型物件範圍');
     // PSD 存檔一次，存檔時參考圖層是顯示的；之後 FB、IG 輸出不影響 PSD
     assert.strictEqual(psdOnDisk.saves, 1, 'PSD 應只存檔一次');
     assert.strictEqual(psdOnDisk.soGuideVisible, true, 'PSD 內的參考圖層應維持顯示');
