@@ -689,7 +689,7 @@ function hideNoExportLayers(container) {
     }
 }
 
-// IG 靜音圖示位置參考（半透明天藍色圓形）：以 4160×5200 的 IG 畫布量測，單位 px；畫布寬度不同時依寬度等比例縮放。
+// IG 靜音圖示位置參考（半透明天藍色圓形）：以寬 4160px 的 IG 畫布量測（4:5 與 3:4 的 IG 截圖量出的右、下距離相同），單位 px；畫布寬度不同時依寬度等比例縮放。
 // 這四個數值須與 tools/add_ig_mute_guide.jsx 一致
 var igMuteGuideName = noExportPrefix + ' IG靜音圖示';
 var igMuteBaseWidth = 4160;
